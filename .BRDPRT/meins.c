@@ -4,6 +4,8 @@
 #include "main.h"
 #include "stdint.h"
 #include "deca_device_api.h"
+#include "deca_probe_interface.h"
+#include <port.h>
 
 
 
@@ -215,3 +217,70 @@ void waitforsysstatus(uint32_t *lo_result, uint32_t *hi_result, uint32_t lo_mask
 }
 
 
+dwt_config_t config ={
+    // 5,                  // Channel 5
+    // DWT_PLEN_128,       // Preamble length
+    // DWT_PAC8,           // PAC size
+    // 9,                  // TX preamble code
+    // 9,                  // RX preamble code
+    // DWT_SFD_IEEE_4A,    // IEEE 802.15.4-2003 SFD
+    // DWT_BR_6M8,         // 6.8 Mbps
+    // DWT_PHRMODE_STD,    // Standard PHR
+    // DWT_PHRRATE_STD,    // Standard PHR rate
+    // 129,                // SFD timeout
+    // DWT_STS_MODE_OFF,   // STS disabled
+    // DWT_STS_LEN_64,     // STS length (unused)
+    // DWT_PDOA_M0         // PDOA disabled
+
+    5,                 /* Channel number. */
+    DWT_PLEN_128,      /* Preamble length. Used in TX only. */
+    DWT_PAC8,          /* Preamble acquisition chunk size. Used in RX only. */
+    9,                 /* TX preamble code. Used in TX only. */
+    9,                 /* RX preamble code. Used in RX only. */
+    1,                 /* 0 to use standard 8 symbol SFD, 1 to use non-standard 8 symbol, 2 for non-standard 16 symbol SFD and 3 for 4z 8 symbol SDF type */
+    DWT_BR_6M8,        /* Data rate. */
+    DWT_PHRMODE_STD,   /* PHY header mode. */
+    DWT_PHRRATE_STD,   /* PHY header rate. */
+    (128 + 1 + 8 - 8), /* SFD timeout (preamble length + 1 + SFD length - PAC size). Used in RX only. */
+    DWT_STS_MODE_OFF,  /* No STS mode enabled (STS Mode 0) */
+    DWT_STS_LEN_64,    /* (STS length  in blocks of 8) - 1*/
+    DWT_PDOA_M0        /* PDOA mode off */
+};
+
+dwt_txconfig_t txconfig_options = {
+    0x34,       /* PG delay. */
+    0xfdfdfdfd, /* TX power. */
+    0x0         /*PG count*/
+};
+
+void dw_setup(){
+  //LL_SPI_StartMasterTransfer(SPI1); // KI sagt dass der besser in der write und read funktion gestartet wird.
+  reset_DWIC();
+  Sleep(2U);
+  port_set_dw_ic_spi_slowrate();
+  if(dwt_probe(&dw3000_probe_interf) != DWT_SUCCESS)
+  {
+    Error_Handler();
+  }
+  while (dwt_checkidlerc() == 0)
+  {
+    //wait until the device is in IDLE_RC state
+  }
+  if (dwt_initialise(DWT_READ_OTP_ALL) == DWT_ERROR)
+{
+    Error_Handler();
+}
+
+  if (dwt_configure(&config) == DWT_ERROR)
+{
+    Error_Handler();
+}
+  dwt_setleds(DWT_LEDS_ENABLE | DWT_LEDS_INIT_BLINK);
+  dwt_configuretxrf(&txconfig_options);
+  dwt_setrxantennadelay(16385);
+  dwt_settxantennadelay(16385);
+  dwt_setrxaftertxdelay(240);
+  dwt_setrxtimeout(400);
+  dwt_setlnapamode(DWT_LNA_ENABLE);
+  //port_set_dw_ic_spi_fastrate();
+}
