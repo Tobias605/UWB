@@ -19,62 +19,106 @@
 //variablen:
 static uint8_t timestamp[5];
 static uint8_t rx_timestamp[5];
+static uint8_t rx_timestamp2[5]; //benutze ich noch nicht aber wenn ich double sided mache
 static uint8_t timestamp_Initiator[5];
 static uint8_t rx_timestamp_Initiator[5];
 static uint64_t delay = 0;
-static double distance = 0;
+double distance = 0;
 static uint8_t rx_buffer[128];
 
-static uint8_t timeout = 0;
+static uint8_t timeout = 0; //hilfe für debug kann also eig weg
 uint64_t time_of_flight;
+uint32_t start;
+uint32_t status; //teilweise für debug kann also eig weg
 
-uint32_t status;
-
-
+static uint8_t tx_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'W', 'A', 'V', 'E', 0xE0, 0, 0 };
+static uint8_t tx_msg2[] = { 0x41, 0x88, 1, 0xCA, 0xDE, 'V', 'E', 'W', 'A', 0xE1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 , 0 , 0};
 
 
 #define TS_MASK 0xFFFFFFFFFFULL //maske um die 40 bit timestamp overflow zu behandeln.
 #define uDelay 1000 //wartezeit bis timeout in us
 #define uDelayRX 10000
 
+void send_to_pc(double distance){
+  char buffer[50];
+  uint8_t len = snprintf(buffer, sizeof(buffer), "%.3f\r\n", distance);
+  
+  if (len < 0 || len >= sizeof(buffer))
+    {
+        return;
+    }
 
+  for (size_t i = 0; i < len; i++) {
+    while (!LL_USART_IsActiveFlag_TXE_TXFNF(USART3));
+    LL_USART_TransmitData8(USART3, buffer[i]);
+  }
+  while (!LL_USART_IsActiveFlag_TC(USART3));
+}
 
-void send_message(uint8_t *message){
+void send_message(uint8_t *message, uint16_t message_length, uint8_t *timestamp){
   dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK); //lösche das Flag
-  dwt_writetxdata(sizeof(message), message, 0);
-  dwt_writetxfctrl(sizeof(message), 0, 1);
-  dwt_starttx(DWT_START_TX_IMMEDIATE | DWT_RESPONSE_EXPECTED);
+  dwt_writetxdata(message_length, message, 0);
+  dwt_writetxfctrl(message_length + 2, 0, 1);
+  dwt_starttx(DWT_START_TX_IMMEDIATE); //kein response expected, da die receive funktion eh receiver an macht.
   while (!(dwt_readsysstatuslo() & DWT_INT_TXFRS_BIT_MASK)) 
   {
     //warte bis Übertragung abgeschlossen ist
   }
-  dwt_readtxtimestamp(timestamp);
+
+  if(timestamp != NULL){
+    dwt_readtxtimestamp(timestamp);
+  }
+  
+  dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
+}
+
+void send_message_delayed(uint8_t *message, uint16_t message_length, uint32_t delay, uint8_t *timestamp){
+  dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK); //lösche das Flag
+  dwt_writetxdata(message_length, message, 0);
+  dwt_writetxfctrl(message_length + 2, 0, 1);
+  dwt_setdelayedtrxtime(delay);
+  dwt_starttx(DWT_START_TX_DELAYED); //kein response expected, da die receive funktion eh receiver an macht.
+  
+  while (!(dwt_readsysstatuslo() & DWT_INT_TXFRS_BIT_MASK)) 
+  {
+    //warte bis Übertragung abgeschlossen ist
+  }
+  if(timestamp != NULL){
+    dwt_readtxtimestamp(timestamp);
+  }
   dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
 }
 
 
-void receive_message(){ //hier dann Fallunterscheidung je nach typ
+
+bool receive_message(uint8_t *rx_timestamp){ //hier dann Fallunterscheidung je nach typ vielleicht hier die nummer übergeben die gecheckt werden soll?
   dwt_writesysstatuslo(DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_ERR); //lösche die Flags
   dwt_rxenable(DWT_START_RX_IMMEDIATE);
   waitforsysstatus(&status, NULL, (DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_ERR), 0);
   if(status & DWT_INT_RXFCG_BIT_MASK) //richtige Antwort empfangen
   {
     dwt_readrxdata(rx_buffer, dwt_getframelength(0), 0);
-    dwt_readrxtimestamp(rx_timestamp,DWT_COMPAT_NONE); //speicher Zeit
+    if (rx_timestamp != NULL) {
+      dwt_readrxtimestamp(rx_timestamp, DWT_COMPAT_NONE); //speicher Zeit
+    }
     dwt_writesysstatuslo(DWT_INT_RXFCG_BIT_MASK); //lösche das Flag
   }
   else //fehlerhaftes Paket empfangen
   {
-    dwt_writesysstatuslo(SYS_STATUS_ALL_RX_TO | SYS_STATUS_ALL_RX_ERR); 
-    return;
+    dwt_forcetrxoff(); //manuell receive ausschalten
+
+    dwt_writesysstatuslo(SYS_STATUS_ALL_RX_TO | SYS_STATUS_ALL_RX_ERR);
+ 
+    return false;
   }
   if(rx_buffer[2]==1){ //die nachricht mit den timestamps Initiator ist angekommen.
     for(int i = 0; i < 5; i++) //die anderen timestamps aus dem empfangenen Paket auslesen
     {
-      timestamp_Initiator[i] = rx_buffer[12 + i];
-      rx_timestamp_Initiator[i] = rx_buffer[17 + i];
+      timestamp_Initiator[i] = rx_buffer[10 + i];
+      rx_timestamp_Initiator[i] = rx_buffer[15 + i];
     }
   }
+  return true;
 }
 
 void calculate_distance(void){//hier die distance als return?
@@ -95,10 +139,12 @@ void calculate_distance(void){//hier die distance als return?
 void encode_timestamps(uint8_t *message){
   for(int i = 0; i < 5; i++) //die timestamps in das zu sendende Paket schreiben
   {
-    message[12 + i] = timestamp[i]; //10 stellen nach DECAWAVE ersten 5 die sendezeit des ersten und danach die empfangszeit des antwortpakets
-    message[16 + i] = rx_timestamp[i]; 
+    message[10 + i] = timestamp[i]; //10 stellen nach DECAWAVE ersten 5 die sendezeit des ersten und danach die empfangszeit des antwortpakets
+    message[15 + i] = rx_timestamp[i]; 
   }
 }
+
+
 
 
 
@@ -108,146 +154,41 @@ void encode_timestamps(uint8_t *message){
 
 void send_ranging(void){
   
-  uint8_t tx_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'W', 'A', 'V', 'E', 0xE0, 0, 0  };
-  timeout = 0; 
+  dwt_forcetrxoff(); //drin lassen?
+
+  send_message(tx_msg, sizeof(tx_msg), timestamp); //speichert auch timestamp
   
-  //dwt_forcetrxoff();
-  //send the message
-  dwt_forcetrxoff();
-  dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
-  dwt_writetxdata(sizeof(tx_msg), tx_msg, 0);
-  dwt_writetxfctrl(sizeof(tx_msg), 0, 1);
-  dwt_starttx(DWT_START_TX_IMMEDIATE | DWT_RESPONSE_EXPECTED);
-  //warte bis Übertragung abgeschlossen ist
-  //uint32_t start = LL_TIM_GetCounter(TIM1);
-  while (!(dwt_readsysstatuslo() & DWT_INT_TXFRS_BIT_MASK)) 
-  {
-    // if(((LL_TIM_GetCounter(TIM1)-start) & UINT16_MAX) > uDelay)
-    // {
-    //   // Timeout occurred
-    //   return;
-    // }
-  }
-  //speichere die Zeit des Sendens in timestamp und lösche das Flag
-  dwt_readtxtimestamp(timestamp);
-  dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
-  //warte auf die Antwort und falls paket gut speichere die zeit und den inhalt(inhalt hier weglassen?) und lösche das Flag
-  //hat auch ein timeout falls keine Antwort kommt
-  waitforsysstatus(&status, NULL, (DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_ERR), 0);
-  if(status & DWT_INT_RXFCG_BIT_MASK) //richtige Antwort empfangen
-  {
-    dwt_readrxdata(rx_buffer, dwt_getframelength(0), 0);
-    dwt_readrxtimestamp(rx_timestamp,DWT_COMPAT_NONE); //speicher Zeit
-    dwt_writesysstatuslo(DWT_INT_RXFCG_BIT_MASK); //lösche das Flag
-  }
-  else //fehlerhaftes Paket empfangen
-  {
-    dwt_writesysstatuslo(SYS_STATUS_ALL_RX_TO | SYS_STATUS_ALL_RX_ERR); 
-    return;
-  }
-  //in dieser message sollen jetzt auch die timestamps mitgeschickt werden, um das ganze 2 way zu machen kann man hier auch mit delayed send weitere timestamps mitsenden
-  uint8_t tx_msg2[] = { 0x41, 0x88, 1, 0xCA, 0xDE, 'V', 'E', 'W', 'A', 0xE1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }; 
-  for(int i = 0; i < 5; i++) //die timestamps in das zu sendende Paket schreiben
-  {
-    tx_msg2[12 + i] = timestamp[i]; //10 stellen nach DECAWAVE ersten 5 die sendezeit des ersten und danach die empfangszeit des antwortpakets
-    tx_msg2[16 + i] = rx_timestamp[i]; 
-  }
-  //sende die 2te message mit den timestamps
-  dwt_writetxdata(sizeof(tx_msg2), tx_msg2, 0);
-  dwt_writetxfctrl(sizeof(tx_msg2), 0, 1);
-  dwt_starttx(DWT_START_TX_IMMEDIATE);
-  //start = LL_TIM_GetCounter(TIM1);
-  while (!(dwt_readsysstatuslo() & DWT_INT_TXFRS_BIT_MASK)) 
-  {
-    // if(((LL_TIM_GetCounter(TIM1)-start) & UINT16_MAX) > uDelay)
-    // {
-    //   // Timeout occurred
-    //   return;
-    // }
-  }
-  dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
+  if(receive_message(rx_timestamp)){//speichert auch rx_timestamp
+    
+    encode_timestamps(tx_msg2); //füllt die timestamps in die Nachricht ein
+  
+    send_message(tx_msg2, sizeof(tx_msg2), NULL); //sendet die Nachricht mit den timestamps
+  } 
+  
+  
   
 }
 
-void receive_ranging(void){
-  uint8_t initiator_timestamp[5];
-  uint8_t initiator_rx_timestamp[5];
+bool receive_ranging(void){
+
+  receive_message(rx_timestamp); //empfange die erste Nachricht und speichere die timestamps
   
-  dwt_writesysstatuslo(DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_ERR); //lösche die Flags
-  dwt_rxenable(DWT_START_RX_IMMEDIATE);
-  waitforsysstatus(&status, NULL, (DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_ERR), 0);
-  if(status & DWT_INT_RXFCG_BIT_MASK) //hier frage ob das die richtige Nachricht?
-  {
-    dwt_readrxdata(rx_buffer, dwt_getframelength(0), 0);
-    dwt_readrxtimestamp(rx_timestamp,DWT_COMPAT_NONE); //speicher Zeit
-    dwt_writesysstatuslo(DWT_INT_RXFCG_BIT_MASK);
-  }
-  else //fehlerhaftes Paket empfangen
-  {
-    dwt_writesysstatuslo(SYS_STATUS_ALL_RX_TO | SYS_STATUS_ALL_RX_ERR); 
-    return;
-  }
-  
-  usleep(1000); //warte ? bis die Antwort rausgeht, damit der andere auch Zeit hat zu empfangen und die Zeit zu speichern 
-  uint8_t tx_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'W', 'A', 'V', 'E', 0xE0, 0, 0  }; //nachricht aus beispiel ist es hier wichtig sich an die standards zu halten?
-  //dwt_forcetrxoff();
-  dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
-  dwt_writetxdata(sizeof(tx_msg), tx_msg, 0);
-  dwt_writetxfctrl(sizeof(tx_msg), 0, 1);
-  dwt_starttx(DWT_START_TX_IMMEDIATE | DWT_RESPONSE_EXPECTED);
-  uint32_t start = LL_TIM_GetCounter(TIM1);
-  while (!(dwt_readsysstatuslo() & DWT_INT_TXFRS_BIT_MASK))//warte bis Übertragung abgeschlossen ist
-  {
+  usleep(300); //warte ? bis die Antwort rausgeht, damit der andere auch Zeit hat zu empfangen und die Zeit zu speichern 
+  //dwt_forcetrxoff();?
+  send_message(tx_msg, sizeof(tx_msg), timestamp); //response
+  start = LL_TIM_GetCounter(TIM1);
+  while(rx_buffer[2] != 1){//empfange pakete bis das richtige kommt oder timeout
+    receive_message(NULL);
     if(((LL_TIM_GetCounter(TIM1)-start) & UINT16_MAX) > uDelay)
-    {
-      // Timeout occurred
-      return;
-    }
-  }
-  dwt_readtxtimestamp(timestamp);
-  dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
-start = LL_TIM_GetCounter(TIM1);
-while(1){//empfange pakete bis das richtige kommt oder timeout
-
-  waitforsysstatus(&status, NULL, (DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_ERR), 0); //wait for the response
-  if(status & DWT_INT_RXFCG_BIT_MASK) //read response if ok
-  { 
-    dwt_readrxdata(rx_buffer, dwt_getframelength(0), 0);
-    //dwt_readrxtimestamp(rx_timestamp2,DWT_COMPAT_NONE); wird nur gebraucht wenn ich auf doppeltes ranging ändere
-    dwt_writesysstatuslo(DWT_INT_RXFCG_BIT_MASK);
-    if(rx_buffer[2] = 1) //prüfe ob die richtige Nachricht empfangen wurde und lese dann aus
-    {
-    for(int i = 0; i < 5; i++) //die anderen timestamps aus dem empfangenen Paket auslesen
-    {
-      initiator_timestamp[i] = rx_buffer[12 + i];
-      initiator_rx_timestamp[i] = rx_buffer[17 + i];
-    }
-    break;
-    }
-  }
-  else //fehlerhaftes Paket empfangen
-  {
-    dwt_writesysstatuslo(SYS_STATUS_ALL_RX_TO | SYS_STATUS_ALL_RX_ERR); 
-    return;
-  }
+      {
+        // Timeout occurred
+        return false;
+      }
   
-  if(((LL_TIM_GetCounter(TIM1)-start) & UINT16_MAX) > uDelay)
-    {
-      // Timeout occurred
-      return;
-    }
+  }
+  calculate_distance(); //berechne die Distanz
+  return true;
 } 
-  //zeit zwichen empfangen und senden der nachricht
-  uint32_t t1 = timestamp_to_64bit(timestamp);
-  uint32_t t2 = timestamp_to_64bit(rx_timestamp);
-  uint32_t t3 = timestamp_to_64bit(initiator_timestamp);
-  uint32_t t4 = timestamp_to_64bit(initiator_rx_timestamp);
-  delay = (timestamp_to_64bit(timestamp) - timestamp_to_64bit(rx_timestamp)) & TS_MASK; 
-  //gesamte zeit zwichen ersten sendung und dem ankommen der antwort minus dem delay im DW selber also nur die flugzeit
-  time_of_flight = ((timestamp_to_64bit(initiator_rx_timestamp) - timestamp_to_64bit(initiator_timestamp)) - delay)& TS_MASK; 
-  //flugzeit*lightspeed /2 *conversion from UWB time units to seconds also sollte hier die Distanz in Metern rauskommen
-  distance = (double) time_of_flight * 149896229 * (1.0 / (499.2e6 * 128.0)); 
-}
 
 // uint64_t timestamp_to_64bit(uint8_t *timestamp) //evtl anders herum wenn die bytes in der falschen reihenfolge sind Little-Endian vs Big-Endian
 // {
@@ -263,7 +204,7 @@ while(1){//empfange pakete bis das richtige kommt oder timeout
 uint64_t timestamp_to_64bit(uint8_t *timestamp) //evtl anders herum wenn die bytes in der falschen reihenfolge sind Little-Endian vs Big-Endian
 {
   uint64_t ts = 0;
-  for (int i = 5; i > 0; i--)
+  for (int i = 4; i >= 0; i--)
   {
     ts <<= 8;
     ts |= timestamp[i];

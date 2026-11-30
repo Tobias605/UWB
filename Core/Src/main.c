@@ -163,7 +163,10 @@ int main(void)
       send_ranging();
     }
     else{
-      receive_ranging();
+      if(receive_ranging()){
+        send_to_pc(distance);
+      }
+      //send distance to pc via usart
     }
     
     
