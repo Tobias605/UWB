@@ -6,6 +6,7 @@
 #include "deca_device_api.h"
 #include "deca_probe_interface.h"
 #include <port.h>
+#include <stdio.h>
 
 
 
@@ -23,11 +24,14 @@ static uint8_t rx_timestamp2[5]; //benutze ich noch nicht aber wenn ich double s
 static uint8_t timestamp_Initiator[5];
 static uint8_t rx_timestamp_Initiator[5];
 static uint64_t delay = 0;
+static uint64_t round_trip = 0;
+double time_of_flight;
 double distance = 0;
 static uint8_t rx_buffer[128];
+int16_t clock_offset;
 
 static uint8_t timeout = 0; //hilfe für debug kann also eig weg
-uint64_t time_of_flight;
+
 uint32_t start;
 uint32_t status; //teilweise für debug kann also eig weg
 
@@ -111,6 +115,7 @@ bool receive_message(uint8_t *rx_timestamp){ //hier dann Fallunterscheidung je n
  
     return false;
   }
+  clock_offset = dwt_readclockoffset();
   if(rx_buffer[2]==1){ //die nachricht mit den timestamps Initiator ist angekommen.
     for(int i = 0; i < 5; i++) //die anderen timestamps aus dem empfangenen Paket auslesen
     {
@@ -121,18 +126,25 @@ bool receive_message(uint8_t *rx_timestamp){ //hier dann Fallunterscheidung je n
   return true;
 }
 
-void calculate_distance(void){//hier die distance als return?
-  //zeit zwichen empfangen und senden der nachricht
-  uint32_t t1 = timestamp_to_64bit(timestamp);
-  uint32_t t2 = timestamp_to_64bit(rx_timestamp);
-  uint32_t t3 = timestamp_to_64bit(timestamp_Initiator);
-  uint32_t t4 = timestamp_to_64bit(rx_timestamp_Initiator);
+bool calculate_distance(void){//hier die distance als return?
+  //relikte beim debuggen
+  // uint32_t t1 = timestamp_to_64bit(timestamp);
+  // uint32_t t2 = timestamp_to_64bit(rx_timestamp);
+  // uint32_t t3 = timestamp_to_64bit(timestamp_Initiator);
+  // uint32_t t4 = timestamp_to_64bit(rx_timestamp_Initiator);
   //berechne den Delay
   delay = (timestamp_to_64bit(timestamp) - timestamp_to_64bit(rx_timestamp)) & TS_MASK; 
+  //berechne round trip
+  round_trip = ((timestamp_to_64bit(rx_timestamp_Initiator) - timestamp_to_64bit(timestamp_Initiator)) & TS_MASK);
+  //wenn der round trip kleiner als der delay ist, dann ist die Distanz negativ und wir können keine Distanz berechnen.
+  if(round_trip <= delay){
+    return false;
+  }
   //gesamte zeit zwichen ersten sendung und dem ankommen der antwort minus dem delay im DW selber also nur die flugzeit
-  time_of_flight = ((timestamp_to_64bit(rx_timestamp_Initiator) - timestamp_to_64bit(timestamp_Initiator)) - delay)& TS_MASK; 
+  time_of_flight = ((timestamp_to_64bit(rx_timestamp_Initiator) - timestamp_to_64bit(timestamp_Initiator)) - delay*(1+clock_offset/67108864.0)) ; 
   //flugzeit*lightspeed /2 *conversion from UWB time units to seconds also sollte hier die Distanz in Metern rauskommen
   distance = (double) time_of_flight * 149896229 * (1.0 / (499.2e6 * 128.0)); 
+  return true;
 }
 
 
@@ -186,7 +198,9 @@ bool receive_ranging(void){
       }
   
   }
-  calculate_distance(); //berechne die Distanz
+  if(!calculate_distance()){ //berechne die Distanz
+    return false;
+  }
   return true;
 } 
 
@@ -245,7 +259,7 @@ void waitforsysstatus(uint32_t *lo_result, uint32_t *hi_result, uint32_t lo_mask
         while (!((hi_result_tmp = dwt_readsysstatushi()) & (hi_mask))) {
           if(((LL_TIM_GetCounter(TIM1)-start) & UINT16_MAX) > uDelay)
                 {
-                  // Timeout occurred
+                  timeout=1;
                   break;
                 }
          };

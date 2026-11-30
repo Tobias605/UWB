@@ -22,7 +22,8 @@ void dw_setup();
 void send_message(uint8_t *message, uint16_t message_length, uint8_t *timestamp);
 void send_message_delayed(uint8_t *message, uint16_t message_length, uint32_t delay, uint8_t *timestamp);
 bool receive_message(uint8_t *rx_timestamp);
-void calculate_distance(void);  
-void encode_timestamp(uint8_t *timestamp, uint64_t ts);
+bool calculate_distance(void);  
+void encode_timestamps(uint8_t *message);
+void send_to_pc(double distance);
 
 #endif

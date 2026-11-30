@@ -28,7 +28,7 @@
 #include <deca_spi.h>
 #include <example_selection.h>
 #include <port.h>
-#include <stdio.h>
+
 #include <meins.h>
 
 
@@ -141,32 +141,14 @@ int main(void)
   while (1)
   {
     
-    //static uint8_t tx_poll_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'W', 'A', 'V', 'E', 0xE0, 0, 0 };
-    //  while (!LL_USART_IsActiveFlag_TXE_TXFNF(USART3));
-
-    // LL_USART_TransmitData8(USART3, 'A');
-
-    // while (!LL_USART_IsActiveFlag_TC(USART3));
-
-    // Sleep(1000U);
-  
-    // dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK);
-    // //Sleep(100U);
-    // dwt_writetxdata(sizeof(tx_poll_msg), tx_poll_msg, 0);
-    // //Sleep(100U);
-    // dwt_writetxfctrl(sizeof(tx_poll_msg), 0, 1);
-    // dwt_starttx(DWT_START_TX_IMMEDIATE);
-    // Sleep(100U);
-
-    
     if(tag==1){
       send_ranging();
     }
     else{
       if(receive_ranging()){
         send_to_pc(distance);
-      }
-      //send distance to pc via usart
+        
+      } 
     }
     
     
