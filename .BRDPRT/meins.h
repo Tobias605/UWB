@@ -12,9 +12,12 @@
 extern double distance;
 
 void send_ranging(void);
+void send_ranging_double(void);
+bool receive_ranging_double(void);
 bool receive_ranging(void);
 void waitforsysstatus(uint32_t *lo_result, uint32_t *hi_result, uint32_t lo_mask, uint32_t hi_mask);
 uint64_t timestamp_to_64bit(uint8_t *timestamp);
+void bit_to_timestamp(uint64_t ts, uint8_t *timestamp);
 void dw_setup();
 
 

@@ -142,10 +142,11 @@ int main(void)
   {
     
     if(tag==1){
-      send_ranging();
+      //send_ranging();
+      send_ranging_double();
     }
     else{
-      if(receive_ranging()){
+      if(receive_ranging_double()){
         send_to_pc(distance);
         
       } 
