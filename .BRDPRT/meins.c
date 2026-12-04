@@ -30,7 +30,7 @@ static uint64_t delay2 = 0;
 static uint64_t round_trip = 0;
 static uint64_t round_trip2 = 0;
 double time_of_flight;
-double distance = 0;
+static double distance = 0;
 static uint8_t rx_buffer[128];
 int16_t clock_offset; //noch mal gucken ob da alles passt vlt mal auch im initiator einbauen
 

@@ -9,7 +9,7 @@
 #include <port.h>
 
 
-extern double distance;
+//extern double distance;
 
 void send_ranging(void);
 void send_ranging_double(void);

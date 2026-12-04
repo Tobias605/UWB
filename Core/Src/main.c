@@ -28,7 +28,8 @@
 #include <deca_spi.h>
 #include <example_selection.h>
 #include <port.h>
-
+#include <ss_twr_initiator.h>
+#include <ss_twr_responder.h>
 #include <meins.h>
 
 
@@ -143,13 +144,10 @@ int main(void)
     
     if(tag==1){
       //send_ranging();
-      send_ranging_double();
+      ss_twr_initiator();
     }
     else{
-      if(receive_ranging_double()){
-        send_to_pc(distance);
-        
-      } 
+      ss_twr_responder();
     }
     
     
