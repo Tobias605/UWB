@@ -21,12 +21,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "examples_defines.h"
 #include "port.h"
 #include "deca_probe_interface.h"
 #include <deca_device_api.h>
 #include <deca_spi.h>
-#include <example_selection.h>
 #include <port.h>
 #include <ss_twr_initiator.h>
 #include <ss_twr_responder.h>

@@ -17,8 +17,8 @@
 
 
 //hier checken ob angesprochen mit eindeutiger ID
-static uint8_t rx_poll_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'I', 0, 'R', ID, 0xE0, 0, 0 };
-static uint8_t tx_resp_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'R', ID, 'I', 0, 0xE1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static uint8_t rx_poll_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'I', '?', 'R', ID, 0xE0, 0, 0 };
+static uint8_t tx_resp_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'R', ID, 'I', '?', 0xE1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 
 static uint8_t frame_seq_nb = 0;
