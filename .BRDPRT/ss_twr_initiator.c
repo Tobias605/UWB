@@ -9,21 +9,19 @@
 
 
 
-#define TX_ANT_DELAY 16385U  //Antenna delay TX
-#define RX_ANT_DELAY 16385U  //Antenna delay RX
+#define TX_ANT_DELAY 16385  //Antenna delay TX
+#define RX_ANT_DELAY 16385  //Antenna delay RX
 
 #define RX_BUF_LEN 20 //Länge des Empfangspuffers
 #define RESP_MSG_TS_LEN 4 //Länge der Timestamps im Antwortpaket
 #define SPEED_OF_LIGHT 299702547 //in m/s
-#define POLL_TX_TO_RESP_RX_DLY_UUS 240 // Delay between frames, in UWB microseconds. See NOTE 1 below. 
-#define RESP_RX_TIMEOUT_UUS 400 // Receive response timeout. See NOTE 5 below. 
-
-
+#define POLL_TX_TO_RESP_RX_DLY_UUS 240 // Delay between frames, in UWB microseconds Time between sending Poll and turning on receiver 
+#define RESP_RX_TIMEOUT_UUS 400 // Receive response timeout. 
 
 static uint8_t tx_poll_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'W', 'A', 'V', 'E', 0xE0, 0, 0 };
 static uint8_t rx_resp_msg[] = { 0x41, 0x88, 0, 0xCA, 0xDE, 'V', 'E', 'W', 'A', 0xE1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 static double tof;
-double distance;
+static double distance;
 static uint8_t rx_buffer[RX_BUF_LEN];
 static uint32_t status_reg;
 static uint8_t frame_seq_nb = 0;
@@ -32,17 +30,14 @@ void ss_twr_initiator(){
     dwt_setrxantennadelay(RX_ANT_DELAY);
     dwt_settxantennadelay(TX_ANT_DELAY);
     dwt_setrxaftertxdelay(POLL_TX_TO_RESP_RX_DLY_UUS);
-    dwt_setrxtimeout(1000);
-    tx_poll_msg[2] = frame_seq_nb; //brauche ich hier nicht kann also eig weg
+    dwt_setrxtimeout(RESP_RX_TIMEOUT_UUS);
+    tx_poll_msg[2] = frame_seq_nb; //brauche ich hier nicht kann also eig weg wenn nicht später für was anderes relevant
     dwt_writesysstatuslo(DWT_INT_TXFRS_BIT_MASK); //lösche das Flag
     dwt_writetxdata(sizeof(tx_poll_msg), tx_poll_msg, 0);
-    dwt_writetxfctrl(sizeof(tx_poll_msg) + 2, 0, 1);
-    dwt_starttx(DWT_START_TX_IMMEDIATE); //kein response expected, da die receive funktion eh receiver an macht.
-    while (!(dwt_readsysstatuslo() & DWT_INT_TXFRS_BIT_MASK)) 
-    {
-        //warte bis Übertragung abgeschlossen ist
-    }
-    dwt_rxenable(DWT_START_RX_IMMEDIATE);
+    dwt_writetxfctrl(sizeof(tx_poll_msg), 0, 1);
+    dwt_starttx(DWT_START_TX_IMMEDIATE| DWT_RESPONSE_EXPECTED); //kein response expected, da die receive funktion eh receiver an macht.
+    
+    
     waitforsysstatus(&status_reg, NULL, (DWT_INT_RXFCG_BIT_MASK | SYS_STATUS_ALL_RX_TO | SYS_STATUS_ALL_RX_ERR), 0);
     
     
@@ -116,7 +111,7 @@ void ss_twr_initiator(){
         
     }
 
-    Sleep(100); //warte 1 sekunde bis zum nächsten Durchlauf
+    Sleep(100); //warte 0.1 sekunde bis zum nächsten Durchlauf
 
 
 }

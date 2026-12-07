@@ -333,6 +333,7 @@ void waitforsysstatus(uint32_t *lo_result, uint32_t *hi_result, uint32_t lo_mask
                     break;
                 }
             }
+            //timeout unnötig da automatisch eine flag gesetzt wird wenn der receive timeout erreicht ist.also die while schleife terminiert wenn diese timeout flag abgefragt wird.
             if(((LL_TIM_GetCounter(TIM1)-start) & UINT16_MAX) > uDelayRX)
                 {
                   timeout=1;
@@ -344,6 +345,8 @@ void waitforsysstatus(uint32_t *lo_result, uint32_t *hi_result, uint32_t lo_mask
     else if (hi_mask)
     {
         while (!((hi_result_tmp = dwt_readsysstatushi()) & (hi_mask))) {
+          
+          //timeout unnötig da automatisch eine flag gesetzt wird wenn der receive timeout erreicht ist.also die while schleife terminiert wenn diese timeout flag abgefragt wird.
           if(((LL_TIM_GetCounter(TIM1)-start) & UINT16_MAX) > uDelay)
                 {
                   timeout=1;
@@ -424,10 +427,11 @@ void dw_setup(){
 }
   dwt_setleds(DWT_LEDS_ENABLE/* | DWT_LEDS_INIT_BLINK*/);
   dwt_configuretxrf(&txconfig_options);
-  dwt_setrxantennadelay(16385);
-  dwt_settxantennadelay(16385);
-  dwt_setrxaftertxdelay(240);
-  dwt_setrxtimeout(0); //0 für responder und 4000 für initiator
+  //wird für responder und initiator einzeln gemacht
+  //dwt_setrxantennadelay(16385);
+  //dwt_settxantennadelay(16385);
+  //dwt_setrxaftertxdelay(240);
+  //dwt_setrxtimeout(0); //0 für responder und 4000 für initiator
   dwt_setlnapamode(DWT_LNA_ENABLE);
   port_set_dw_ic_spi_fastrate();
 }

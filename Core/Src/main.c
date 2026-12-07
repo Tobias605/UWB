@@ -135,6 +135,8 @@ int main(void)
 
   dw_setup();
 
+  //hier auch mal abfragen nach TAG und dann den spezifischen Setup machen der nicht in der LOOP sein soll
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
