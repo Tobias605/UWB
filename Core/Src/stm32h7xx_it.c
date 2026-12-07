@@ -218,6 +218,44 @@ void EXTI3_IRQHandler(void)
   /* USER CODE END EXTI3_IRQn 1 */
 }
 
+/**
+  * @brief This function handles USART3 global interrupt.
+  */
+void USART3_IRQHandler(void)
+{
+  /* USER CODE BEGIN USART3_IRQn 0 */
+  //hier mit sleep und wakeup arbeiten? erst mal nicht
+  //schreibt den empfangenen text in den buffer und setzt flag wenn nachricht komplett
+  if(LL_USART_IsActiveFlag_RXNE_RXFNE(USART3)){
+    char received = LL_USART_ReceiveData8(USART3);
+    if(!usart_buffer_ready){
+      if(received == '\r'){
+        //carriage return can be ignored
+      }
+      else if(received == '\n'){
+        if(!usart_buffer_overflow){
+          usart_buffer[usart_buffer_index] = '\0'; //null terminator setzen
+          usart_buffer_ready = 1; //flag setzten das nachricht da
+        } else {
+          //buffer overflowed, reset index and overflow flag
+          usart_buffer_index = 0;
+          usart_buffer_overflow = 0;
+        }
+      }
+      else if(usart_buffer_index < sizeof(usart_buffer) - 1){
+        usart_buffer[usart_buffer_index++] = received;
+      } else {
+        //buffer overflowed, set overflow flag
+        usart_buffer_overflow = 1;
+      }
+    }
+  }
+  /* USER CODE END USART3_IRQn 0 */
+  /* USER CODE BEGIN USART3_IRQn 1 */
+
+  /* USER CODE END USART3_IRQn 1 */
+}
+
 /* USER CODE BEGIN 1 */
 
 /* USER CODE END 1 */

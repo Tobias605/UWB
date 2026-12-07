@@ -55,6 +55,7 @@ file(GLOB_RECURSE DW3000_FILES CONFIGURE_DEPENDS
 
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     ${DW3000_FILES}
+    ${BRDPRT_FILES}
 )
 
 # Add include paths

@@ -53,6 +53,10 @@
 /* USER CODE BEGIN PV */
 #if defined(APP_UWB_ROLE_INITIATOR)
 static uint8_t tag = 1; //1 = INITIATOR, 0 = RESPONDER
+static char usart_buffer[20]; //buffer für kommunikation mit PC
+static volatile uint8_t usart_buffer_index = 0; //index für den buffer#
+static volatile uint8_t usart_buffer_ready = 0; //flag um anzuzeigen dass der buffer ready ist
+static volatile uint8_t usart_buffer_overflow = 0; //flag um anzuzeigen dass der buffer overflowed ist
 #else 
 static uint8_t tag = 0; //1 = INITIATOR, 0 = RESPONDER
 #endif 
@@ -382,6 +386,10 @@ static void MX_USART3_UART_Init(void)
   GPIO_InitStruct.Pull = LL_GPIO_PULL_NO;
   GPIO_InitStruct.Alternate = LL_GPIO_AF_7;
   LL_GPIO_Init(GPIOD, &GPIO_InitStruct);
+
+  /* USART3 interrupt Init */
+  NVIC_SetPriority(USART3_IRQn, NVIC_EncodePriority(NVIC_GetPriorityGrouping(),0, 0));
+  NVIC_EnableIRQ(USART3_IRQn);
 
   /* USER CODE BEGIN USART3_Init 1 */
 
